@@ -1893,7 +1893,8 @@ h3 { margin: 0 0 6px; font-size: 16px; }
 .daily-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
   min-width: 0;
   flex: 1 1 auto;
 }
@@ -1910,8 +1911,16 @@ h3 { margin: 0 0 6px; font-size: 16px; }
 .daily-target {
   font-size: 12px;
   opacity: 0.8;
-  white-space: nowrap;
 }
+.daily-new {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.daily-new .btn { padding: 4px 10px; font-size: 13px; }
+.daily-new-hint { font-size: 12px; }
+.fc-new-badge { color: var(--ok); }
 .daily-empty {
   margin: 0;
   font-size: 13px;

@@ -577,6 +577,13 @@ window.FlashcardsView = (function () {
       const filterLabel = filterActive
         ? `จาก ${selectedCount} ชุดคำที่เลือก`
         : `จากทุกชุดคำ`;
+      const newCfg = FD.getNewSettings();
+      const newLeft = FD.countNewAvailable();
+      const newHint = newLeft === 0 && c.newTotal === 0
+        ? "ชุดคำที่ใช้ไม่มีคำที่ยังไม่เคยเรียนแล้ว"
+        : (newCfg.enabled
+          ? `วันนี้ได้ ${c.newTotal} คำ · คำที่ยังไม่เคยเรียนในชุดคำที่ใช้เหลือ ${newLeft} คำ`
+          : `มีคำที่ยังไม่เคยเรียน ${newLeft} คำในชุดคำที่ใช้`);
       const pickerBtnLabel = filterActive
         ? `📚 ${selectedCount}/${allDecks.length} ชุด`
         : `📚 เลือกชุดคำ`;
@@ -586,18 +593,25 @@ window.FlashcardsView = (function () {
           <div class="daily-title-row">
             <span class="daily-emoji">📅</span>
             <h3 class="daily-title">คำประจำวัน</h3>
-            <span class="daily-target subtle">${total} / ${goal} คำ · ${filterLabel}</span>
+            <span class="daily-target subtle">ทบทวน ${c.reviewTotal} / ${goal} คำ${c.newTotal ? ` + คำใหม่ ${c.newTotal} คำ` : ""} · ${filterLabel}</span>
           </div>
           <div class="btn-row" style="margin:0;">
             <button class="btn ghost ${filterActive ? "is-on" : ""}" id="dailyDeckBtn" title="เลือกชุดคำที่ใช้ดึงคำประจำวัน" aria-expanded="${ui.deckPickerOpen ? "true" : "false"}">${pickerBtnLabel}</button>
             <button class="btn ghost" id="dailyRegenBtn" title="สลับชุดคำใหม่สำหรับวันนี้">↻ สุ่มใหม่</button>
-            <button class="btn ghost" id="dailyGoalBtn" title="ตั้งจำนวนคำต่อวัน">⚙ ตั้งจำนวน</button>
+            <button class="btn ghost" id="dailyGoalBtn" title="ตั้งจำนวนคำทบทวนต่อวัน">⚙ จำนวนทบทวน</button>
           </div>
+        </div>
+        <div class="daily-new">
+          <label class="fc-toggle"><input type="checkbox" id="dailyNewToggle" ${newCfg.enabled ? "checked" : ""}/> 🆕 เรียนคำใหม่เพิ่ม</label>
+          <button class="btn ghost" id="dailyNewCountBtn" title="ตั้งจำนวนคำใหม่ต่อวัน (แยกจากจำนวนทบทวน)" ${newCfg.enabled ? "" : "disabled"}>⚙ ${newCfg.count} คำ/วัน</button>
+          <span class="subtle daily-new-hint">${newHint}</span>
         </div>
         ${ui.deckPickerOpen ? renderDeckPicker(allDecks, selectedDeckIds) : ""}
         ${noPool ? `
           <p class="subtle daily-empty">
-            ${filterActive
+            ${newLeft > 0 && !newCfg.enabled
+              ? `ชุดคำที่ใช้ยังไม่มีคำที่เคยฝึก — ติก “เรียนคำใหม่เพิ่ม” ด้านบนเพื่อเริ่มเรียนคำใหม่จากตรงนี้ได้เลย`
+              : filterActive
               ? `ชุดคำที่เลือกยังไม่มีคำที่เคยฝึก — ลองเปิดชุดคำเพิ่มหรือฝึก Flash Card/Learn ในชุดที่เลือกสักรอบก่อน`
               : `ยังไม่มีคำในคลัง — ฝึก Flash Card หรือ Learn สักรอบในชุดคำใดก็ได้ก่อน
             แล้วระบบจะหยิบคำที่เคย “ยังไม่ได้” มาให้ทบทวนวันละ ${goal} คำ`}
@@ -638,7 +652,7 @@ window.FlashcardsView = (function () {
       const goalBtn = wrap.querySelector("#dailyGoalBtn");
       goalBtn.addEventListener("click", () => {
         const cur = FD.getGoalCount();
-        const v = prompt(`จำนวนคำต่อวัน (${FD.MIN_COUNT}–${FD.MAX_COUNT}):`, String(cur));
+        const v = prompt(`จำนวนคำทบทวนต่อวัน (${FD.MIN_COUNT}–${FD.MAX_COUNT}):`, String(cur));
         if (v == null) return;
         const n = parseInt(v, 10);
         if (!Number.isFinite(n) || n < FD.MIN_COUNT || n > FD.MAX_COUNT) {
@@ -646,6 +660,21 @@ window.FlashcardsView = (function () {
           return;
         }
         FD.setGoalCount(n);
+        draw();
+      });
+      wrap.querySelector("#dailyNewToggle").addEventListener("change", (e) => {
+        FD.setNewSettings({ enabled: e.target.checked });
+        draw();
+      });
+      wrap.querySelector("#dailyNewCountBtn").addEventListener("click", () => {
+        const v = prompt(`จำนวนคำใหม่ต่อวัน (${FD.MIN_NEW}–${FD.MAX_NEW}):`, String(newCfg.count));
+        if (v == null) return;
+        const n = parseInt(v, 10);
+        if (!Number.isFinite(n) || n < FD.MIN_NEW || n > FD.MAX_NEW) {
+          alert(`กรุณาใส่ตัวเลขระหว่าง ${FD.MIN_NEW} ถึง ${FD.MAX_NEW}`);
+          return;
+        }
+        FD.setNewSettings({ count: n });
         draw();
       });
       const deckBtn = wrap.querySelector("#dailyDeckBtn");
@@ -2810,6 +2839,8 @@ window.FlashcardsView = (function () {
     // session and persist per-item via setItemState.
     const allItems = FD.getItems();
     const total = allItems.length;
+    const newTotal = allItems.filter((it) => it.isNew).length;
+    const reviewTotal = total - newTotal;
     // Queue = items still in "pending" state
     let queue = allItems.filter((it) => it.state === "pending").map((it) => ({ ...it }));
     // Tally counters from the snapshot for display
@@ -2901,7 +2932,10 @@ window.FlashcardsView = (function () {
           <h2 style="margin:0;">📅 คำประจำวัน · Flash Card</h2>
           <button class="btn ghost" id="back">← กลับ</button>
         </div>
-        <p class="subtle">หยิบ ${total} คำมาทบทวน (เน้นคำที่เคย “ยังไม่ได้”)</p>
+        <p class="subtle">${[
+          reviewTotal || !newTotal ? `หยิบ ${reviewTotal} คำมาทบทวน (เน้นคำที่เคย “ยังไม่ได้”)` : "",
+          newTotal ? `คำใหม่ ${newTotal} คำ` : ""
+        ].filter(Boolean).join(" + ")}</p>
       `;
     }
     function renderToolbar() {
@@ -2995,7 +3029,7 @@ window.FlashcardsView = (function () {
             <div class="fc-flashcard-face fc-face-front">
               <div class="fc-flashcard-text">${escapeHtml(shownText)}</div>
               <div class="fc-flashcard-hint">${flipped ? "ด้านหลัง" : "ด้านหน้า"} — แตะเพื่อพลิก · จาก ${escapeHtml(deckName(it))}</div>
-              ${nearBadge(it.deckId, w)}
+              ${it.isNew ? `<div class="fc-near-badge fc-new-badge">🆕 คำใหม่</div>` : nearBadge(it.deckId, w)}
             </div>
           </div>
           <div class="fc-swipe-hint fc-swipe-hint-left">✕ ยังไม่ได้</div>
